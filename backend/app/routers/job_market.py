@@ -182,6 +182,25 @@ def normalize_job(job: dict) -> dict:
     }
 
 
+def score_resume_match(job: dict, resume_skills: list | None) -> int | None:
+    required_skills = {
+        normalize_skill(skill)
+        for skill in job.get("skills", [])
+        if skill and str(skill).strip()
+    }
+    candidate_skills = {
+        normalize_skill(skill)
+        for skill in resume_skills or []
+        if skill and str(skill).strip()
+    }
+    if not required_skills or not candidate_skills:
+        return None
+
+    return round(
+        len(required_skills & candidate_skills) / len(required_skills) * 100
+    )
+
+
 # ---------------------------------------------------------
 # FETCH ADZUNA
 # ---------------------------------------------------------
@@ -291,8 +310,22 @@ async def search_jobs(
         None,
         ge=0,
     ),
+    resume_id: int | None = Query(None, ge=1),
+    db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
+    selected_resume = None
+    if resume_id is not None:
+        selected_resume = (
+            db.query(ResumeVersion)
+            .filter(
+                ResumeVersion.id == resume_id,
+                ResumeVersion.user_id == user.id,
+            )
+            .first()
+        )
+        if not selected_resume:
+            raise HTTPException(status_code=404, detail="Selected resume not found")
 
     data = await fetch_adzuna_jobs(
         query=query,
@@ -307,6 +340,18 @@ async def search_jobs(
         normalize_job(job)
         for job in data.get("results", [])
     ]
+    if selected_resume:
+        for job in jobs:
+            job["resume_match_score"] = score_resume_match(
+                job,
+                selected_resume.skills,
+            )
+        jobs.sort(
+            key=lambda job: (
+                job["resume_match_score"] is None,
+                -(job["resume_match_score"] or 0),
+            )
+        )
 
     return {
         "source": "Adzuna",

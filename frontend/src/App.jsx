@@ -4922,6 +4922,10 @@ function JobMarket({ user }) {
   }, [activeResume]);
 
   const calculateMatch = (job) => {
+    if (typeof job.resume_match_score === "number") {
+      return job.resume_match_score;
+    }
+
     const skills = Array.isArray(job.skills) ? job.skills : [];
     if (!skills.length || !resumeSkills.size) return null;
 
@@ -5018,6 +5022,7 @@ function JobMarket({ user }) {
   const resumeForSearch = resumes.find(
     (resume) => String(resume.id) === String(searchResumeId)
   ) || latestResume;
+  const selectedResumeId = resumeForSearch?.id;
 
   if (resumeForSearch?.id) {
     setActiveResumeId(String(resumeForSearch.id));
@@ -5032,6 +5037,7 @@ function JobMarket({ user }) {
       page: requestedPage,
       results_per_page: resultsPerPage,
     };
+    if (selectedResumeId) params.resume_id = selectedResumeId;
 
     const [response, insightsResponse] = await Promise.all([
       api.get("/job-market/search", { params }),
@@ -5042,6 +5048,7 @@ function JobMarket({ user }) {
           country,
           page: 1,
           results_per_page: 50,
+          resume_id: selectedResumeId,
         },
       }),
     ]);
@@ -5779,7 +5786,10 @@ function JobMarket({ user }) {
           <div className="job-market-results-head">
             <div>
               <h2>Job listings</h2>
-              <p>Showing the first {jobs.length} live results.</p>
+              <p>
+                Showing the first {jobs.length} live results
+                {searchResumeId ? ", ranked by your selected resume." : "."}
+              </p>
             </div>
             <span className="job-market-count">{total.toLocaleString("en-IN")} total</span>
           </div>
