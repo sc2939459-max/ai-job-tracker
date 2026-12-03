@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import api from "./api";
 import { Doughnut, Bar, Line, Radar } from "react-chartjs-2";
 import {
@@ -5983,7 +5984,7 @@ function JobMarket({ user }) {
             }
           : details;
 
-        return (
+        return createPortal(
           <div className="job-match-modal-overlay" onMouseDown={closeMatchModal}>
             <section className="job-match-modal" onMouseDown={(event) => event.stopPropagation()}>
               <div className="job-match-modal-head">
@@ -6100,7 +6101,8 @@ function JobMarket({ user }) {
                 </button>
               </div>
             </section>
-          </div>
+          </div>,
+          document.body
         );
       })()}
     </div>
