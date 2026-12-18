@@ -282,11 +282,12 @@ const JOB_MARKET_LOCATIONS = {
   Mexico: ["Mexico City", "Guadalajara", "Monterrey", "Remote"],
 };
 
-function LocationSelect({ value, onChange, country }) {
+function LocationSelect({ value, onChange, country, options }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, width: 330 });
   const ref = React.useRef(null);
+  const menuRef = React.useRef(null);
 
   const updateMenuPosition = () => {
     const trigger = ref.current?.querySelector(".location-picker-trigger");
@@ -301,7 +302,11 @@ function LocationSelect({ value, onChange, country }) {
 
   useEffect(() => {
     const handleOutside = (event) => {
-      if (ref.current && !ref.current.contains(event.target)) setOpen(false);
+      if (
+        ref.current &&
+        !ref.current.contains(event.target) &&
+        !menuRef.current?.contains(event.target)
+      ) setOpen(false);
     };
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
@@ -320,7 +325,7 @@ function LocationSelect({ value, onChange, country }) {
   }, [open]);
 
   const countryLocations = country === "Worldwide" ? [] : JOB_MARKET_LOCATIONS[country] || [];
-  const locationOptions = ["All Locations", ...countryLocations];
+  const locationOptions = options || ["All Locations", ...countryLocations];
   const filteredLocations = locationOptions.filter((item) =>
     item.toLowerCase().includes(query.trim().toLowerCase())
   );
@@ -341,9 +346,10 @@ function LocationSelect({ value, onChange, country }) {
         <span className="location-picker-value" title={value}>{value}</span>
         <span className="location-picker-chevron">{open ? "⌃" : "⌄"}</span>
       </button>
-      {open && (
+      {open && createPortal((
         <div
           className="location-picker-menu location-picker-menu-fixed"
+          ref={menuRef}
           style={{ top: menuPosition.top, left: menuPosition.left, width: menuPosition.width }}
           onMouseDown={(event) => event.stopPropagation()}
         >
@@ -355,7 +361,7 @@ function LocationSelect({ value, onChange, country }) {
           <div className="location-picker-list">
             {filteredLocations.length ? (
               <div className="location-group">
-                <div className="location-group-title">{country === "Worldwide" ? "Worldwide" : country}</div>
+                <div className="location-group-title">{country === "Worldwide" ? "Worldwide" : country || "Locations"}</div>
                 {filteredLocations.map((location) => (
                   <button type="button" key={location} className={`location-option ${value === location ? "selected" : ""}`} onClick={() => choose(location)}>
                     <span>{location}</span>{value === location && <b>✓</b>}
@@ -365,7 +371,7 @@ function LocationSelect({ value, onChange, country }) {
             ) : <div className="location-empty">Choose a country to browse its locations.</div>}
           </div>
         </div>
-      )}
+      ), document.body)}
     </div>
   );
 }
@@ -375,6 +381,7 @@ function MenuSelect({ value, onChange, options, placeholder = "Select" }) {
   const [menuStyle, setMenuStyle] = useState({});
   const ref = React.useRef(null);
   const triggerRef = React.useRef(null);
+  const menuRef = React.useRef(null);
 
   const updateMenuPosition = () => {
     if (!triggerRef.current) return;
@@ -399,7 +406,11 @@ function MenuSelect({ value, onChange, options, placeholder = "Select" }) {
 
   useEffect(() => {
     const close = (event) => {
-      if (ref.current && !ref.current.contains(event.target)) setOpen(false);
+      if (
+        ref.current &&
+        !ref.current.contains(event.target) &&
+        !menuRef.current?.contains(event.target)
+      ) setOpen(false);
     };
     document.addEventListener("mousedown", close);
 
@@ -443,7 +454,7 @@ function MenuSelect({ value, onChange, options, placeholder = "Select" }) {
         <span className="menu-select-chevron">{open ? "⌃" : "⌄"}</span>
       </button>
 
-      {open && (
+      {open && createPortal((
         <div className="menu-select-menu menu-select-menu-fixed" style={menuStyle}>
           {options.length ? options.map((option) => (
             <button
@@ -462,7 +473,7 @@ function MenuSelect({ value, onChange, options, placeholder = "Select" }) {
             <div className="menu-select-empty">No options available</div>
           )}
         </div>
-      )}
+      ), document.body)}
     </div>
   );
 }
@@ -3338,6 +3349,7 @@ function Dashboard({ user, accounts, onNavigate, onLogout, onSwitchAccount, prof
   const [kanbanMenuPosition, setKanbanMenuPosition] = useState(null);
   const [globalSearch, setGlobalSearch] = useState("");
   const [openKanbanMenu, setOpenKanbanMenu] = useState(null);
+  const dashboardLoadInProgress = useRef(false);
 
   useEffect(() => {
     try {
@@ -3367,13 +3379,19 @@ function Dashboard({ user, accounts, onNavigate, onLogout, onSwitchAccount, prof
   }, []);
 
   const load = async () => {
+  if (dashboardLoadInProgress.current) return;
+  dashboardLoadInProgress.current = true;
+  const dashboardRequest = api.get("/dashboard").then((response) => {
+    if (response.data) setD(response.data);
+    return response;
+  });
   const [
     dashboardResult,
     jobsResult,
     interviewsResult,
     resumesResult,
   ] = await Promise.allSettled([
-    api.get("/dashboard"),
+    dashboardRequest,
     api.get("/jobs"),
     api.get("/interviews", {
       params: { _t: Date.now() },
@@ -3440,6 +3458,7 @@ function Dashboard({ user, accounts, onNavigate, onLogout, onSwitchAccount, prof
     dashboardResult.value.data
   ) {
     setD(dashboardResult.value.data);
+    dashboardLoadInProgress.current = false;
     return;
   }
 
@@ -3499,6 +3518,7 @@ function Dashboard({ user, accounts, onNavigate, onLogout, onSwitchAccount, prof
     "Dashboard aggregate endpoint failed:",
     dashboardResult.reason
   );
+  dashboardLoadInProgress.current = false;
 };
 
   useEffect(() => {
@@ -4016,7 +4036,7 @@ function Dashboard({ user, accounts, onNavigate, onLogout, onSwitchAccount, prof
         </Panel>
 
         <Panel title="Top 10 In-Demand Tech Skills" className="skills-panel">
-          <LocationSelect value={skillLocation} onChange={setSkillLocation} />
+          <LocationSelect value={skillLocation} onChange={setSkillLocation} options={LOCATION_OPTIONS} />
           <div className="skills-source-note">{skillList.length ? `Based on ${filteredJobs.length} matching applications` : "Showing global baseline until matching job-market data is connected"}</div>
           <div className="chart-box skills-chart"><Bar data={barData} options={barOptions} /></div>
         </Panel>
