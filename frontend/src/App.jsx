@@ -282,6 +282,47 @@ const JOB_MARKET_LOCATIONS = {
   Mexico: ["Mexico City", "Guadalajara", "Monterrey", "Remote"],
 };
 
+const JOB_EXPERIENCE_OPTIONS = [
+  { value: "", label: "Any experience" },
+  { value: "fresher", label: "Fresher" },
+  { value: "0-1", label: "0-1 years" },
+  { value: "2-5", label: "2-5 years" },
+  { value: "6-10", label: "6-10 years" },
+];
+
+function getJobExperienceFit(job, selectedExperience) {
+  if (!selectedExperience) return 2;
+
+  const text = `${job.title || ""} ${job.description || ""} ${(job.skills || []).join(" ")}`
+    .replace(/<[^>]*>/g, " ")
+    .toLowerCase();
+  const experienceMatches = [...text.matchAll(/\b(\d{1,2})\s*(?:-\s*(\d{1,2})|to\s*(\d{1,2})|(\+))?\s*(?:years?|yrs?)\b/g)];
+  const requirement = experienceMatches.find((match) =>
+    /experience|\bexp\b/.test(text.slice(match.index, match.index + 60))
+  ) || experienceMatches[0];
+
+  let requiredRange;
+  if (requirement) {
+    requiredRange = {
+      min: Number(requirement[1]),
+      max: Number(requirement[2] || requirement[3] || (requirement[4] ? 10 : requirement[1])),
+    };
+  } else if (/fresher|entry[- ]level|new grad|recent graduate|intern(ship)?|no experience|junior/.test(text)) {
+    requiredRange = { min: 0, max: /junior/.test(text) ? 3 : 1 };
+  } else {
+    return 1;
+  }
+
+  const targetRange = selectedExperience === "fresher"
+    ? { min: 0, max: 1 }
+    : {
+        min: Number(selectedExperience.split("-")[0]),
+        max: Number(selectedExperience.split("-")[1]),
+      };
+
+  return requiredRange.min <= targetRange.max && requiredRange.max >= targetRange.min ? 2 : 0;
+}
+
 function LocationSelect({ value, onChange, country, options }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -5371,6 +5412,9 @@ function JobMarket({ user, onOpenProcess }) {
 
     return jobs
       .map((job) => {
+        const experienceFit = getJobExperienceFit(job, marketFilters.experience);
+        if (!experienceFit) return null;
+
         const details = getJobMatchDetails(
           job,
           activeResume?.id ? String(activeResume.id) : ""
@@ -5403,14 +5447,17 @@ function JobMarket({ user, onOpenProcess }) {
           recommendationDetails: details,
           roleScore,
           locationScore,
+          experienceFit,
         };
       })
+      .filter(Boolean)
       .sort((a, b) =>
+        b.experienceFit - a.experienceFit ||
         b.recommendationScore - a.recommendationScore ||
         (b.recommendationDetails.score ?? -1) - (a.recommendationDetails.score ?? -1)
       )
       .slice(0, 5);
-  }, [jobs, query, location, activeResume, resumes]);
+  }, [jobs, query, location, activeResume, resumes, marketFilters.experience]);
 
   const filteredMarketJobs = useMemo(() => {
     const f = marketFilters;
@@ -5423,16 +5470,16 @@ function JobMarket({ user, onOpenProcess }) {
       const created = job.created ? new Date(job.created).getTime() : 0;
       const ageDays = created ? Math.floor((Date.now() - created) / 86400000) : null;
       const workMode = f.workMode;
-      const experience = f.experience;
+      const experienceFit = getJobExperienceFit(job, f.experience);
       const skillOk = !f.skill || text.includes(f.skill.toLowerCase());
       const typeOk = !f.jobType || type.includes(f.jobType.toLowerCase());
       const modeOk = !workMode || text.includes(workMode.toLowerCase());
-      const expOk = !experience || text.includes(experience.toLowerCase());
+      const expOk = experienceFit > 0;
       const minOk = !f.minSalary || max >= Number(f.minSalary);
       const maxOk = !f.maxSalary || (min === 0 || min <= Number(f.maxSalary));
       const postedOk = !f.posted || ageDays == null || (f.posted === "1" ? ageDays <= 1 : f.posted === "3" ? ageDays <= 3 : f.posted === "7" ? ageDays <= 7 : ageDays <= 30);
       return skillOk && typeOk && modeOk && expOk && minOk && maxOk && postedOk && (f.location || true) && (locationText || true);
-    });
+    }).sort((a, b) => getJobExperienceFit(b, f.experience) - getJobExperienceFit(a, f.experience));
   }, [jobs, marketFilters]);
 
   const clearResults = () => {
@@ -5492,6 +5539,19 @@ function JobMarket({ user, onOpenProcess }) {
               }}
               options={[{ value: "Worldwide", label: "Worldwide" }, ...countryOptions]}
               placeholder="Select country"
+            />
+          </label>
+
+          <label>
+            <span>Experience</span>
+            <MenuSelect
+              value={marketFilters.experience}
+              onChange={(value) => {
+                setMarketFilters((current) => ({ ...current, experience: String(value) }));
+                setPage(1);
+              }}
+              options={JOB_EXPERIENCE_OPTIONS}
+              placeholder="Any experience"
             />
           </label>
 
