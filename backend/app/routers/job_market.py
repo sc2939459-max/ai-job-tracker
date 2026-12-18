@@ -42,6 +42,15 @@ COUNTRY_CODES = {
     "Mexico": "mx",
 }
 
+EXPERIENCE_SEARCH_TERMS = {
+    "Fresher": "fresher graduate entry-level",
+    "0-1 years": "fresher graduate entry-level junior",
+    "1-2 years": "junior 1-2 years",
+    "2-5 years": "2-5 years mid-level",
+    "5-10 years": "5-10 years senior",
+    "10+ years": "10+ years senior lead",
+}
+
 
 COMMON_SKILLS = [
     "Python",
@@ -219,6 +228,7 @@ async def fetch_adzuna_jobs(
     page: int = 1,
     results_per_page: int = 20,
     salary_min: int | None = None,
+    experience: str = "Any",
 ) -> dict:
 
     if not ADZUNA_APP_ID or not ADZUNA_APP_KEY:
@@ -231,6 +241,12 @@ async def fetch_adzuna_jobs(
             ),
         )
 
+    experience_terms = None
+    if experience != "Any":
+        experience_terms = EXPERIENCE_SEARCH_TERMS.get(experience)
+        if not experience_terms:
+            raise HTTPException(status_code=400, detail="Unsupported experience range")
+
     if country == "Worldwide":
         country_results = await asyncio.gather(
             *(
@@ -242,6 +258,7 @@ async def fetch_adzuna_jobs(
                     page=1,
                     results_per_page=50,
                     salary_min=salary_min,
+                    experience_terms=experience_terms,
                 )
                 for country_name, country_code in COUNTRY_CODES.items()
             ),
@@ -286,6 +303,7 @@ async def fetch_adzuna_jobs(
         page=page,
         results_per_page=results_per_page,
         salary_min=salary_min,
+        experience_terms=experience_terms,
     )
 
 
@@ -297,6 +315,7 @@ async def _fetch_adzuna_country_jobs(
     page: int,
     results_per_page: int,
     salary_min: int | None,
+    experience_terms: str | None,
 ) -> dict:
 
     params = {
@@ -308,6 +327,9 @@ async def _fetch_adzuna_country_jobs(
 
     if query.strip():
         params["what"] = query.strip()
+
+    if experience_terms:
+        params["what_or"] = experience_terms
 
     if location.strip():
         params["where"] = location.strip()
@@ -370,6 +392,7 @@ async def search_jobs(
     query: str = Query("", max_length=100),
     location: str = Query("", max_length=100),
     country: str = Query("India"),
+    experience: str = Query("Any", max_length=30),
     page: int = Query(1, ge=1, le=50),
     results_per_page: int = Query(
         20,
@@ -404,6 +427,7 @@ async def search_jobs(
         page=page,
         results_per_page=results_per_page,
         salary_min=salary_min,
+        experience=experience,
     )
 
     jobs = [
@@ -426,6 +450,7 @@ async def search_jobs(
     return {
         "source": "Adzuna",
         "country": country,
+        "experience": experience,
         "query": query,
         "location": location,
         "count": len(jobs),
@@ -446,6 +471,7 @@ async def market_insights(
     query: str = Query("", max_length=100),
     location: str = Query("", max_length=100),
     country: str = Query("India"),
+    experience: str = Query("Any", max_length=30),
     page: int = Query(1, ge=1, le=50),
     results_per_page: int = Query(
         50,
@@ -467,6 +493,7 @@ async def market_insights(
         country=country,
         page=page,
         results_per_page=results_per_page,
+        experience=experience,
     )
 
     raw_jobs = data.get("results", [])

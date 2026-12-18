@@ -98,6 +98,16 @@ const JOB_ROLE_OPTIONS = [
   "Other",
 ];
 
+const JOB_EXPERIENCE_OPTIONS = [
+  { value: "Any", label: "Any experience" },
+  { value: "Fresher", label: "Fresher" },
+  { value: "0-1 years", label: "0-1 years" },
+  { value: "1-2 years", label: "1-2 years" },
+  { value: "2-5 years", label: "2-5 years" },
+  { value: "5-10 years", label: "5-10 years" },
+  { value: "10+ years", label: "10+ years" },
+];
+
 const RECOMMENDED_JOB_LOCATIONS = [
   "Bengaluru",
   "Hyderabad",
@@ -281,47 +291,6 @@ const JOB_MARKET_LOCATIONS = {
   Brazil: ["Sao Paulo", "Rio de Janeiro", "Brasilia", "Belo Horizonte", "Remote"],
   Mexico: ["Mexico City", "Guadalajara", "Monterrey", "Remote"],
 };
-
-const JOB_EXPERIENCE_OPTIONS = [
-  { value: "", label: "Any experience" },
-  { value: "fresher", label: "Fresher" },
-  { value: "0-1", label: "0-1 years" },
-  { value: "2-5", label: "2-5 years" },
-  { value: "6-10", label: "6-10 years" },
-];
-
-function getJobExperienceFit(job, selectedExperience) {
-  if (!selectedExperience) return 2;
-
-  const text = `${job.title || ""} ${job.description || ""} ${(job.skills || []).join(" ")}`
-    .replace(/<[^>]*>/g, " ")
-    .toLowerCase();
-  const experienceMatches = [...text.matchAll(/\b(\d{1,2})\s*(?:-\s*(\d{1,2})|to\s*(\d{1,2})|(\+))?\s*(?:years?|yrs?)\b/g)];
-  const requirement = experienceMatches.find((match) =>
-    /experience|\bexp\b/.test(text.slice(match.index, match.index + 60))
-  ) || experienceMatches[0];
-
-  let requiredRange;
-  if (requirement) {
-    requiredRange = {
-      min: Number(requirement[1]),
-      max: Number(requirement[2] || requirement[3] || (requirement[4] ? 10 : requirement[1])),
-    };
-  } else if (/fresher|entry[- ]level|new grad|recent graduate|intern(ship)?|no experience|junior/.test(text)) {
-    requiredRange = { min: 0, max: /junior/.test(text) ? 3 : 1 };
-  } else {
-    return 1;
-  }
-
-  const targetRange = selectedExperience === "fresher"
-    ? { min: 0, max: 1 }
-    : {
-        min: Number(selectedExperience.split("-")[0]),
-        max: Number(selectedExperience.split("-")[1]),
-      };
-
-  return requiredRange.min <= targetRange.max && requiredRange.max >= targetRange.min ? 2 : 0;
-}
 
 function LocationSelect({ value, onChange, country, options }) {
   const [open, setOpen] = useState(false);
@@ -4926,6 +4895,7 @@ function JobMarket({ user, onOpenProcess }) {
   const [query, setQuery] = useState("Python Developer");
   const [location, setLocation] = useState("All Locations");
   const [country, setCountry] = useState("Worldwide");
+  const [experience, setExperience] = useState("Any");
   const [jobs, setJobs] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -5138,6 +5108,7 @@ function JobMarket({ user, onOpenProcess }) {
       query: query.trim(),
       location: location === "All Locations" ? "" : location.trim(),
       country,
+      experience,
       page: requestedPage,
       results_per_page: resultsPerPage,
     };
@@ -5150,6 +5121,7 @@ function JobMarket({ user, onOpenProcess }) {
           query: query.trim(),
           location: location === "All Locations" ? "" : location.trim(),
           country,
+          experience,
           page: 1,
           results_per_page: 50,
           resume_id: selectedResumeId,
@@ -5412,9 +5384,6 @@ function JobMarket({ user, onOpenProcess }) {
 
     return jobs
       .map((job) => {
-        const experienceFit = getJobExperienceFit(job, marketFilters.experience);
-        if (!experienceFit) return null;
-
         const details = getJobMatchDetails(
           job,
           activeResume?.id ? String(activeResume.id) : ""
@@ -5447,17 +5416,14 @@ function JobMarket({ user, onOpenProcess }) {
           recommendationDetails: details,
           roleScore,
           locationScore,
-          experienceFit,
         };
       })
-      .filter(Boolean)
       .sort((a, b) =>
-        b.experienceFit - a.experienceFit ||
         b.recommendationScore - a.recommendationScore ||
         (b.recommendationDetails.score ?? -1) - (a.recommendationDetails.score ?? -1)
       )
       .slice(0, 5);
-  }, [jobs, query, location, activeResume, resumes, marketFilters.experience]);
+  }, [jobs, query, location, activeResume, resumes]);
 
   const filteredMarketJobs = useMemo(() => {
     const f = marketFilters;
@@ -5470,16 +5436,16 @@ function JobMarket({ user, onOpenProcess }) {
       const created = job.created ? new Date(job.created).getTime() : 0;
       const ageDays = created ? Math.floor((Date.now() - created) / 86400000) : null;
       const workMode = f.workMode;
-      const experienceFit = getJobExperienceFit(job, f.experience);
+      const experience = f.experience;
       const skillOk = !f.skill || text.includes(f.skill.toLowerCase());
       const typeOk = !f.jobType || type.includes(f.jobType.toLowerCase());
       const modeOk = !workMode || text.includes(workMode.toLowerCase());
-      const expOk = experienceFit > 0;
+      const expOk = !experience || text.includes(experience.toLowerCase());
       const minOk = !f.minSalary || max >= Number(f.minSalary);
       const maxOk = !f.maxSalary || (min === 0 || min <= Number(f.maxSalary));
       const postedOk = !f.posted || ageDays == null || (f.posted === "1" ? ageDays <= 1 : f.posted === "3" ? ageDays <= 3 : f.posted === "7" ? ageDays <= 7 : ageDays <= 30);
       return skillOk && typeOk && modeOk && expOk && minOk && maxOk && postedOk && (f.location || true) && (locationText || true);
-    }).sort((a, b) => getJobExperienceFit(b, f.experience) - getJobExperienceFit(a, f.experience));
+    });
   }, [jobs, marketFilters]);
 
   const clearResults = () => {
@@ -5545,9 +5511,9 @@ function JobMarket({ user, onOpenProcess }) {
           <label>
             <span>Experience</span>
             <MenuSelect
-              value={marketFilters.experience}
+              value={experience}
               onChange={(value) => {
-                setMarketFilters((current) => ({ ...current, experience: String(value) }));
+                setExperience(String(value));
                 setPage(1);
               }}
               options={JOB_EXPERIENCE_OPTIONS}

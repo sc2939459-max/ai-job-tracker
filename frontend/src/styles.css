@@ -5520,7 +5520,7 @@ textarea:focus-visible {
   box-shadow:0 8px 26px rgba(15,23,42,.04) !important;
 }
 .job-market-search-grid {
-  grid-template-columns:minmax(170px,1.15fr) minmax(145px,1fr) minmax(120px,.8fr) minmax(130px,.85fr) minmax(145px,1fr) auto !important;
+  grid-template-columns:minmax(155px,1.15fr) minmax(145px,1fr) minmax(125px,.85fr) minmax(140px,.9fr) minmax(145px,1fr) auto !important;
 }
 .job-market-search-button {
   min-height:44px !important;
