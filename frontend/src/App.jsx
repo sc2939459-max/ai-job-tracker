@@ -2486,6 +2486,7 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
   }, [jobId]);
 
   const stages = [
+    { title: "Applying", detail: "You started the application on the company website.", statuses: ["applying"] },
     { title: "Applied", detail: "Application submitted or manually tracked.", statuses: ["applied"] },
     { title: "Application Received", detail: "Confirmation from the company or ATS.", statuses: ["application received"] },
     { title: "In Review", detail: "The employer is reviewing the application.", statuses: ["in review", "under review", "screening"] },
@@ -2500,13 +2501,15 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
   const normalizedStatus = status.trim().toLowerCase();
   const statusIndex = stages.findIndex((stage) => stage.statuses.includes(normalizedStatus));
   const isTerminalStatus = ["offer", "offer received", "selected", "rejected", "withdrawn"].includes(normalizedStatus);
-  const progress = statusIndex < 0 ? 0 : isTerminalStatus ? 100 : Math.round(((statusIndex + 1) / 6) * 100);
+  const activeStageCount = stages.length - 2;
+  const progress = statusIndex < 0 ? 0 : isTerminalStatus ? 100 : Math.round((statusIndex / (activeStageCount - 1)) * 100);
   const currentStatusEvent = [...statusHistory].reverse().find(
     (event) => String(event.status || "").toLowerCase() === normalizedStatus
   );
   const currentStatusEmail = currentStatusEvent?.sourceEmailId
     ? applicationEmails.find((email) => String(email.id) === String(currentStatusEvent.sourceEmailId))
     : null;
+  const listingDescription = String(job?.notes || "").split("\n\nJob description:\n").slice(1).join("\n\nJob description:\n").trim();
 
   const saveStatus = async () => {
     if (!job || statusDraft === status) return;
@@ -2576,7 +2579,7 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
 
   return <div className="phase1-page">
     <section className="panel application-process-page-head">
-      <button type="button" className="text-action process-back-button" onClick={() => onNavigate("applications")}>← Back to Applications</button>
+      <button type="button" className="text-action process-back-button" onClick={() => onNavigate(returnPage)}>{returnPage === "opportunities-search" ? "← Back to Search Jobs" : "← Back to Applications"}</button>
       <div className="application-process-hero-content">
         <div className="application-process-company-mark" aria-hidden="true">
           {(job.company || "?").trim().charAt(0).toUpperCase()}
@@ -2602,6 +2605,24 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
         <div><small>Evidence</small><strong>{currentStatusEmail ? <a href="#application-email-history">{currentStatusEmail.subject || "Open recruiter email"}</a> : currentStatusEvent?.source === "gmail" ? "Email evidence unavailable" : "No linked email"}</strong></div>
         <div><small>Match review</small><strong>{currentStatusEmail ? currentStatusEmail.matchingReviewStatus || "matched" : currentStatusEvent?.source === "gmail" ? "Matched" : "Not applicable"}</strong></div>
       </div>
+    </section>
+
+    <section className="panel application-process-page-card application-listing-details">
+      <div className="application-process-section-heading">
+        <div>
+          <div className="eyebrow">COMPANY & LISTING</div>
+          <h2>{job.company || "Company details"}</h2>
+          <p>{job.role || "Role not specified"}{job.location ? ` · ${job.location}` : ""}</p>
+        </div>
+        {job.job_url && <a className="action-blue-button application-listing-link" href={job.job_url} target="_blank" rel="noreferrer">Open company application ↗</a>}
+      </div>
+      <div className="application-listing-details-grid">
+        <div><small>Location</small><strong>{job.location || "Not specified"}</strong></div>
+        <div><small>Salary</small><strong>{job.salary || "Not specified"}</strong></div>
+        <div><small>Source</small><strong>{job.source || "Job market"}</strong></div>
+      </div>
+      {!!job.required_skills?.length && <div className="application-listing-skills"><small>Relevant skills</small><div className="application-board-skills">{job.required_skills.map((skill) => <span key={skill}>{skill}</span>)}</div></div>}
+      {listingDescription && <div className="application-listing-description"><small>Job description</small><p>{listingDescription}</p></div>}
     </section>
 
     <section className="panel application-process-page-card">
@@ -2630,9 +2651,9 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
       <div className="application-process-page-timeline">{stages.map((stage, index) => {
         const event = [...statusHistory].reverse().find((item) => stage.statuses.includes(String(item.status || "").toLowerCase()));
         const current = stage.statuses.includes(normalizedStatus);
-        const branch = index >= 6;
-        const done = branch ? current : current || (statusIndex > index && index < 6);
-        const fallbackTimestamp = index === 0 ? job.applied_date : null;
+        const branch = index >= activeStageCount;
+        const done = branch ? current : current || (statusIndex > index && index < activeStageCount);
+        const fallbackTimestamp = index === 1 ? job.applied_date : null;
         return <div className={`process-page-stage ${done ? "done" : ""} ${current ? "current" : ""}`} key={stage.title}>
           <div className="process-page-marker">{done ? "✓" : index + 1}</div>
           <div className="process-page-stage-copy">
@@ -4856,7 +4877,7 @@ function MarketInsightsPage() {
   </div>;
 }
 
-function JobMarket({ user }) {
+function JobMarket({ user, onOpenProcess }) {
   const countryOptions = JOB_MARKET_COUNTRIES.map((country) => ({
     value: country,
     label: country,
@@ -5172,6 +5193,19 @@ function JobMarket({ user }) {
       window.open(job.url, "_blank", "noopener,noreferrer");
     }
 
+    const description = String(job.description || "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 5000);
+    const notes = [
+      isApplyFlow
+        ? `Application started from Job Market. Apply on the company website. Posted: ${formatDate(job.created)}.`
+        : `Tracked from Job Market. Posted: ${formatDate(job.created)}.`,
+      description ? `Job description:\n${description}` : "",
+    ].filter(Boolean).join("\n\n");
     const payload = {
       company: job.company || "Unknown Company",
       role: job.title || "Untitled Job",
@@ -5181,25 +5215,35 @@ function JobMarket({ user }) {
       status,
       applied_date: new Date().toISOString().slice(0, 10),
       salary: formatSalary(job),
-      notes: isApplyFlow
-        ? `Application started from Job Market. Apply on the company website. Posted: ${formatDate(job.created)}.`
-        : `Tracked from Job Market. Posted: ${formatDate(job.created)}.`,
+      notes,
       required_skills: Array.isArray(job.skills) ? job.skills : [],
       resume_version_id: resumeToAttach ? Number(resumeToAttach) : null,
     };
 
     try {
+      let applicationId = existing?.id;
       if (existing?.id) {
         // A saved/Wishlist job becomes Applying when the user starts the
         // external application. We never require a second manual action.
-        await api.put(`/jobs/${existing.id}`, {
+        const response = await api.put(`/jobs/${existing.id}`, {
+          company: payload.company,
+          role: payload.role,
+          location: payload.location,
+          job_url: payload.job_url,
+          source: payload.source,
           status: isApplyFlow ? "Applying" : status,
+          salary: payload.salary,
+          notes: payload.notes,
+          required_skills: payload.required_skills,
+          resume_version_id: payload.resume_version_id,
           status_reason: isApplyFlow
             ? "Applicant started the application from Job Search."
             : `Applicant updated the tracked job to ${status}.`,
         });
+        applicationId = response.data?.id || applicationId;
       } else {
-        await api.post("/jobs", payload);
+        const response = await api.post("/jobs", payload);
+        applicationId = response.data?.id;
       }
 
       await loadTrackedApplications();
@@ -5207,6 +5251,7 @@ function JobMarket({ user }) {
 
       if (isApplyFlow) {
         setMessage(`✓ "${job.title}" was added to Applications as Applying. Gmail will update it to Applied when a confirmation email is detected.`);
+        if (applicationId) onOpenProcess?.(applicationId);
       } else {
         setMessage(`Updated "${job.title}" to ${status}.`);
       }
@@ -5751,23 +5796,14 @@ function JobMarket({ user }) {
                       const status = String(tracked?.status || "").trim();
                       const busy = addingId === job.id;
 
-                      if (status === "Applied") {
-                        return (
-                          <button type="button" className="recommendation-action-button recommendation-tracked-button" disabled>
-                            ✓ Applied
-                          </button>
-                        );
-                      }
-
-                      if (status === "Applying") {
+                      if (tracked?.id) {
                         return (
                           <button
                             type="button"
                             className="recommendation-action-button recommendation-tracked-button"
-                            disabled={busy}
-                            onClick={() => job.url && window.open(job.url, "_blank", "noopener,noreferrer")}
+                            onClick={() => onOpenProcess?.(tracked.id)}
                           >
-                            {busy ? "Opening…" : "✓ Application Tracked"}
+                            ✓ {status || "Application tracked"}
                           </button>
                         );
                       }
@@ -5905,23 +5941,14 @@ function JobMarket({ user }) {
                         const status = String(tracked?.status || "").trim();
                         const busy = addingId === job.id;
 
-                        if (status === "Applied") {
-                          return (
-                            <button type="button" className="primary" disabled>
-                              ✓ Applied
-                            </button>
-                          );
-                        }
-
-                        if (status === "Applying") {
+                        if (tracked?.id) {
                           return (
                             <button
                               type="button"
                               className="primary"
-                              disabled={busy}
-                              onClick={() => job.url && window.open(job.url, "_blank", "noopener,noreferrer")}
+                              onClick={() => onOpenProcess?.(tracked.id)}
                             >
-                              {busy ? "Opening…" : "✓ Application Tracked"}
+                              ✓ {status || "Application tracked"}
                             </button>
                           );
                         }
@@ -7461,6 +7488,7 @@ function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [prepInterviewId, setPrepInterviewId] = useState("");
   const [processJobId, setProcessJobId] = useState("");
+  const [processReturnPage, setProcessReturnPage] = useState("applications");
   const [accounts, setAccounts] = useState(normalizeAccounts());
   const [profilePhoto, setProfilePhoto] = useState("");
 
@@ -7916,6 +7944,7 @@ function App() {
                 setProcessJobId(
                   String(id)
                 );
+                setProcessReturnPage("applications");
                 setPage(
                   "application-process"
                 );
@@ -7963,6 +7992,11 @@ function App() {
           >
             <JobMarket
               user={user}
+              onOpenProcess={(id) => {
+                setProcessJobId(String(id));
+                setProcessReturnPage("opportunities-search");
+                setPage("application-process");
+              }}
             />
           </PageShell>
         ) : page ===
@@ -7978,6 +8012,7 @@ function App() {
                 setProcessJobId(
                   String(id)
                 );
+                setProcessReturnPage("opportunities-applied");
                 setPage(
                   "application-process"
                 );
@@ -7994,6 +8029,7 @@ function App() {
               jobId={
                 processJobId
               }
+              returnPage={processReturnPage}
               onNavigate={
                 setPage
               }
@@ -8059,6 +8095,7 @@ function App() {
               }
               onOpenApplication={(jobId) => {
                 setProcessJobId(String(jobId));
+                setProcessReturnPage("profile-performance");
                 setPage("application-process");
               }}
             />
