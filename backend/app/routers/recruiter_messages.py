@@ -13,7 +13,7 @@ from urllib import response
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from jose import JWTError, jwt
 from pydantic import BaseModel
@@ -368,6 +368,23 @@ def _has_company_evidence(app: JobApplication, item: dict[str, Any]) -> bool:
     ) or _phrase_in_text(app.company or "", _message_text(item))
 
 
+def _manual_match_category(category: str | None) -> bool:
+    return category in {"manual_matched", "manual_updated"}
+
+
+def _application_email_matches(app: JobApplication, item: dict[str, Any]) -> bool:
+    external_id = re.sub(
+        r"[^a-z0-9]",
+        "",
+        str(getattr(app, "external_application_id", "") or "").lower(),
+    )
+    if external_id and external_id in _reference_ids(item):
+        return True
+    return _has_company_evidence(app, item) and _role_mentioned(
+        app.role or "", _message_text(item)
+    )
+
+
 def _company_from_application_records(
     text: str,
     applications: list[JobApplication],
@@ -447,27 +464,7 @@ def _match_application(
     if len(reference_matches) > 1:
         return None
 
-    company_matches = [
-        app for app in applications if _has_company_evidence(app, item)
-    ]
-    if not company_matches:
-        if not _classify_application_outcome(
-            item.get("subject", ""), item.get("message", "")
-        ):
-            return None
-        role_matches = [
-            app for app in applications
-            if _role_mentioned(app.role or "", _message_text(item))
-        ]
-        return role_matches[0] if len(role_matches) == 1 else None
-
-    if len(company_matches) == 1:
-        return company_matches[0]
-
-    role_matches = [
-        app for app in company_matches
-        if _role_mentioned(app.role or "", _message_text(item))
-    ]
+    role_matches = [app for app in applications if _application_email_matches(app, item)]
     if len(role_matches) == 1:
         return role_matches[0]
     return None
@@ -563,6 +560,7 @@ def _gmail_external_url(message_id: str) -> str:
 def _serialize_gmail_message(record: RecruiterMessage) -> dict[str, Any]:
     matched = record.job_id is not None
     needs_review = record.category == "needs_review"
+    manually_matched = _manual_match_category(record.category)
     return {
         "id": (record.external_url or "").removeprefix(GMAIL_MESSAGE_PREFIX),
         "company": record.company or "Company",
@@ -579,7 +577,8 @@ def _serialize_gmail_message(record: RecruiterMessage) -> dict[str, Any]:
         "message": record.body,
         "receivedAt": record.received_at.isoformat() if record.received_at else None,
         "detectedStatus": record.application_status,
-        "statusUpdated": record.category == "updated",
+        "statusUpdated": record.category in {"updated", "manual_updated"},
+        "manuallyMatched": manually_matched,
         "matchingReviewStatus": "needs_review" if needs_review else ("matched" if matched else "unmatched"),
         "matchReviewRequired": needs_review,
         "matchReviewReason": (
@@ -1407,10 +1406,39 @@ def list_messages(
 
 @router.get("/messages")
 def get_stored_messages(
+    application_id: int | None = Query(None, ge=1),
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    return _list_gmail_messages(db, user.id)
+    messages = _list_gmail_messages(db, user.id)
+    if application_id is None:
+        return messages
+
+    application = (
+        db.query(JobApplication)
+        .filter(
+            JobApplication.id == application_id,
+            JobApplication.user_id == user.id,
+        )
+        .first()
+    )
+    if not application:
+        raise HTTPException(status_code=404, detail="Application not found.")
+
+    return [
+        item for item in messages
+        if (
+            item.get("applicationId") == application.id
+            and (
+                item.get("manuallyMatched")
+                or _application_email_matches(application, item)
+            )
+        )
+        or (
+            item.get("applicationId") is None
+            and _application_email_matches(application, item)
+        )
+    ]
 
 
 @router.post("/sync")
@@ -1469,7 +1497,7 @@ def review_message_match(
     message.job_id = application.id
     message.company = application.company
     message.role = application.role
-    message.category = "matched"
+    message.category = "manual_matched"
 
     if message.application_status:
         previous_status = application.status
@@ -1489,7 +1517,7 @@ def review_message_match(
                 f"Status update reviewed from recruiter email: {message.subject}",
                 source_email_id=message_id,
             )
-            message.category = "updated"
+            message.category = "manual_updated"
 
     try:
         db.commit()

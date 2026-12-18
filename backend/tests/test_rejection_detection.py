@@ -30,6 +30,7 @@ from app.routers.recruiter_messages import (
     _safe_status_update,
     _sync_messages_for_user,
     cron_sync_all_mailboxes,
+    get_stored_messages,
     review_message_match,
 )
 from app.routers.jobs import JobUpdate, application_timeline, update_job
@@ -337,7 +338,7 @@ def test_reference_id_can_match_without_company_or_role_text():
     assert _match_application(email, [app]) is app
 
 
-def test_unique_role_can_match_status_email_without_company_name():
+def test_unique_role_without_company_evidence_is_not_auto_matched():
     app = SimpleNamespace(
         id=1, company="Smiths Detection", role="Software Engineer",
         status="Applied", applied_date=None, external_application_id=None,
@@ -347,7 +348,25 @@ def test_unique_role_can_match_status_email_without_company_name():
         "message": "We have decided to move forward with another candidate.",
         "sender": "SmartRecruiters <notifications@smartrecruiters.com>",
     }
-    assert _match_application(email, [app]) is app
+    assert _match_application(email, [app]) is None
+
+
+def test_company_job_alert_without_applied_role_is_not_auto_matched():
+    app = SimpleNamespace(
+        id=1,
+        company="Infosys Limited",
+        role="AI Engineer",
+        status="Applied",
+        applied_date=None,
+        external_application_id=None,
+    )
+    email = {
+        "subject": "20 more software engineer jobs in Bengaluru, Karnataka",
+        "message": "New jobs matching your search are available.",
+        "sender": "Indeed <donotreply@jobalert.indeed.com>",
+    }
+
+    assert _match_application(email, [app]) is None
 
 
 @pytest.mark.parametrize(
@@ -468,6 +487,7 @@ def test_manual_review_matches_email_and_updates_owned_application(db_session):
     assert reviewed["applicationId"] == application.id
     assert reviewed["matchingReviewStatus"] == "matched"
     assert reviewed["statusUpdated"] is True
+    assert reviewed["manuallyMatched"] is True
     history = (
         db_session.query(ApplicationStatusHistory)
         .filter(ApplicationStatusHistory.job_id == application.id)
@@ -506,6 +526,24 @@ def test_manual_status_update_is_recorded_and_timeline_returns_owned_email(db_se
     assert timeline["history"][1]["updatedBy"] == user.id
     assert timeline["emails"][0]["id"] == "timeline-rejection"
     assert timeline["emails"][0]["message"]
+
+
+def test_stored_messages_are_scoped_to_company_and_applied_role(db_session):
+    user = _create_user(db_session, "scoped-mail@example.com")
+    application = _create_application(db_session, user.id)
+    related_email = _smiths_email("related-role-message")
+    unrelated_email = {
+        "id": "generic-job-alert",
+        "subject": "20 software engineer jobs in Bengaluru",
+        "message": "New vacancies matching your saved search are available.",
+        "sender": "Indeed <donotreply@jobalert.indeed.com>",
+        "receivedAt": datetime.now(timezone.utc).isoformat(),
+    }
+    _process_gmail_messages(db_session, user.id, [related_email, unrelated_email])
+
+    scoped_messages = get_stored_messages(application.id, db_session, user)
+
+    assert [message["id"] for message in scoped_messages] == ["related-role-message"]
 
 
 def test_manual_status_update_requires_a_reason(db_session):
@@ -552,6 +590,17 @@ def test_timeline_uses_existing_matched_email_when_history_is_unavailable(db_ses
     assert timeline["history"][0]["source"] == "gmail"
     assert timeline["history"][0]["sourceEmailId"] == "legacy-rejection"
     assert timeline["history"][0]["timestamp"] == received_at
+
+
+def test_timeline_uses_updated_at_when_legacy_history_is_missing(db_session):
+    user = _create_user(db_session, "legacy-date@example.com")
+    application = _create_application(db_session, user.id)
+    application.updated_at = datetime(2026, 12, 17, 10, 30)
+    db_session.commit()
+
+    timeline = application_timeline(application.id, db_session, user)
+
+    assert timeline["history"][0]["timestamp"] == application.updated_at
 
 
 def test_timeline_rejects_applications_owned_by_another_user(db_session):

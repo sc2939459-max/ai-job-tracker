@@ -2431,7 +2431,7 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
         api.get("/interviews"),
         api.get(`/jobs/${jobId}/timeline`),
         api.get("/reminders"),
-        api.get("/recruiter-messages/messages"),
+        api.get("/recruiter-messages/messages", { params: { application_id: jobId } }),
       ]);
       const foundJob = (Array.isArray(jobResponse.data) ? jobResponse.data : []).find((item) => String(item.id) === String(jobId));
       setJob(foundJob || null);
@@ -2458,7 +2458,6 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
     try {
       const syncResult = await syncMailboxApplicationStatuses();
       setGmailConnected(syncResult.connected);
-      setMailboxMessages(syncResult.messages || []);
       setLastAutomaticStatusCheck(new Date());
       if (!syncResult.connected) return;
 
@@ -2466,6 +2465,9 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
         apiGetJobs(),
         api.get(`/jobs/${jobId}/timeline`, { params: cacheBustParams() }),
       ]);
+      const mailboxResponse = await api.get("/recruiter-messages/messages", {
+        params: { ...cacheBustParams(), application_id: jobId },
+      });
       const updatedJob = (Array.isArray(jobResponse.data) ? jobResponse.data : [])
         .find((item) => String(item.id) === String(jobId));
       if (updatedJob) {
@@ -2474,6 +2476,7 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
       }
       setStatusHistory(Array.isArray(timelineResponse.data?.history) ? timelineResponse.data.history : []);
       setApplicationEmails(Array.isArray(timelineResponse.data?.emails) ? timelineResponse.data.emails : []);
+      setMailboxMessages(Array.isArray(mailboxResponse.data) ? mailboxResponse.data : []);
       window.dispatchEvent(new Event("jobtracker:data-changed"));
     } catch (syncError) {
       setAutomaticStatusError(
@@ -2522,11 +2525,26 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
   const currentStatusEvent = [...statusHistory].reverse().find(
     (event) => String(event.status || "").toLowerCase() === normalizedStatus
   );
+  const normalizeEvidenceText = (value) => String(value || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  const isEmailForCurrentApplication = (email) => {
+    if (email.manuallyMatched) return true;
+    const companyTerms = normalizeEvidenceText(job.company)
+      .split(" ")
+      .filter((term) => term.length > 2 && !["limited", "ltd", "inc", "corp", "corporation", "company", "technologies", "technology"].includes(term));
+    const emailText = normalizeEvidenceText(`${email.company || ""} ${email.sender || ""} ${email.subject || ""} ${email.message || ""}`);
+    const role = normalizeEvidenceText(job.role);
+    const companyMatched = companyTerms.some((term) => emailText.split(" ").includes(term));
+    return companyMatched && Boolean(role) && ` ${emailText} `.includes(` ${role} `);
+  };
+  const relatedApplicationEmails = applicationEmails.filter(isEmailForCurrentApplication);
   const currentStatusEmail = (
     currentStatusEvent?.sourceEmailId
-      ? applicationEmails.find((email) => String(email.id) === String(currentStatusEvent.sourceEmailId))
+      ? relatedApplicationEmails.find((email) => String(email.id) === String(currentStatusEvent.sourceEmailId))
       : null
-  ) || [...applicationEmails].reverse().find((email) =>
+  ) || [...relatedApplicationEmails].reverse().find((email) =>
       email.statusUpdated && String(email.detectedStatus || "").toLowerCase() === normalizedStatus
     );
   const listingDescription = String(job?.notes || "").split("\n\nJob description:\n").slice(1).join("\n\nJob description:\n").trim();
@@ -2641,9 +2659,9 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
       </div>
       <div className="application-status-evidence" aria-label="Current status evidence">
         <div><small>Status source</small><strong>{currentStatusEvent?.source === "gmail" || currentStatusEvent?.source === "gmail_review" ? "Detected from Gmail" : currentStatusEvent?.source === "manual" ? "Manually corrected" : "Application record"}</strong></div>
-        <div><small>Last updated</small><strong>{currentStatusEvent?.timestamp ? new Date(currentStatusEvent.timestamp).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "Date not recorded"}</strong></div>
-        <div><small>Evidence</small><strong>{currentStatusEmail ? <a href="#application-email-history">{currentStatusEmail.subject || "Open recruiter email"}</a> : currentStatusEvent?.source === "gmail" ? "Email evidence unavailable" : "No linked email"}</strong></div>
-        <div><small>Match review</small><strong>{currentStatusEmail ? currentStatusEmail.matchingReviewStatus || "matched" : currentStatusEvent?.source === "gmail" ? "Matched" : "Not applicable"}</strong></div>
+        <div><small>Last updated</small><strong>{currentStatusEvent?.timestamp || job.updated_at || job.created_at ? new Date(currentStatusEvent?.timestamp || job.updated_at || job.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "Date unavailable"}</strong></div>
+        <div><small>Evidence</small><strong>{currentStatusEmail ? <a href="#application-email-history">{currentStatusEmail.subject || "Open recruiter email"}</a> : currentStatusEvent?.source === "gmail" ? "Linked email unavailable" : relatedApplicationEmails.length ? `${relatedApplicationEmails.length} related email${relatedApplicationEmails.length === 1 ? "" : "s"}` : "No related company email linked"}</strong></div>
+        <div><small>Match review</small><strong>{currentStatusEmail ? currentStatusEmail.manuallyMatched ? "Manually linked" : currentStatusEmail.matchingReviewStatus || "Matched" : relatedApplicationEmails.length ? "Company and role matched" : "No email linked"}</strong></div>
       </div>
     </section>
 
@@ -2729,9 +2747,9 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
     <section className="panel application-process-page-card application-email-history" id="application-email-history">
       <div className="application-process-section-heading">
         <div><div className="eyebrow">COMMUNICATION</div><h2>Recruiter emails</h2><p>Company messages linked to this application, including status evidence.</p></div>
-        <span className="application-process-stage-count">{applicationEmails.length} email{applicationEmails.length === 1 ? "" : "s"}</span>
+        <span className="application-process-stage-count">{relatedApplicationEmails.length} email{relatedApplicationEmails.length === 1 ? "" : "s"}</span>
       </div>
-      {applicationEmails.length ? <div className="application-email-list">{applicationEmails.map((email) => (
+      {relatedApplicationEmails.length ? <div className="application-email-list">{relatedApplicationEmails.map((email) => (
         <article className="application-email-card" key={email.id}>
           <div className="application-email-heading">
             <strong>{email.subject || "Recruiter update"}</strong>
@@ -2767,7 +2785,7 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
 
     <section className="panel application-process-page-card application-reminders">
       <div className="application-process-section-heading">
-        <div><div className="eyebrow">FOLLOW-UP REMINDERS</div><h2>Stay in touch</h2><p>Reminders are generated for applications without a recent update.</p></div>
+        <div><div className="eyebrow">FOLLOW-UP REMINDERS</div><h2>Stay in touch</h2><p>Get a personal reminder when an active application has no update for the selected number of days. This does not email the employer.</p></div>
       </div>
       <form className="follow-up-settings" onSubmit={saveFollowUpSettings}>
         <label>Remind me after
@@ -2785,7 +2803,7 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
           <button type="button" className="secondary" disabled={!rescheduleValue} onClick={() => { const dueAt = new Date(rescheduleValue).toISOString(); updateReminder(reminder.id, { due_at: dueAt }); setRescheduleValue(""); }}>Reschedule</button>
           <button type="button" className="secondary" onClick={() => updateReminder(reminder.id, { complete: true })}>Complete</button>
         </article>;
-      })}</div> : <div className="empty"><strong>No pending follow-up reminders.</strong><span>Terminal statuses such as offers, rejections and withdrawals are excluded.</span></div>}
+      })}</div> : <div className="empty"><strong>No reminder is due yet.</strong><span>Reminders are created after an active application has gone without a status update for the selected interval. Offers, rejections, and withdrawals are excluded.</span></div>}
     </section>
 
     <section className="panel application-interview-rounds-card">
@@ -5933,7 +5951,9 @@ function JobMarket({ user, onOpenProcess }) {
             <div>
               <h2>Job listings</h2>
               <p>
-                Showing the first {jobs.length} live results
+                Showing the first {jobs.length} live listings · {country}
+                {location !== "All Locations" ? ` · ${location}` : ""}
+                {experience !== "Any" ? ` · ${experience} experience` : ""}
                 {searchResumeId ? ", ranked by your selected resume." : "."}
               </p>
             </div>
