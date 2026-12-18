@@ -357,7 +357,7 @@ def application_timeline(
             (
                 item
                 for item in email_records
-                if item.category == "updated"
+                if item.category in {"updated", "manual_updated"}
                 and item.application_status == job.status
             ),
             None,
@@ -380,7 +380,7 @@ def application_timeline(
             "timestamp": (
                 status_email.received_at
                 if status_email
-                else None
+                else job.updated_at or job.created_at
             ),
         }]
     else:
@@ -412,7 +412,8 @@ def application_timeline(
             "message": item.body,
             "receivedAt": item.received_at,
             "detectedStatus": item.application_status,
-            "statusUpdated": item.category == "updated",
+            "statusUpdated": item.category in {"updated", "manual_updated"},
+            "manuallyMatched": item.category in {"manual_matched", "manual_updated"},
             "matchingConfidence": None,
             "matchingReviewStatus": "matched",
         }

@@ -149,3 +149,41 @@ class JobMarketSearchTests(unittest.TestCase):
         self.assertEqual(data["count"], len(job_market.COUNTRY_CODES) * 10)
         self.assertEqual(len(data["results"]), 3)
         self.assertTrue(all(job["_search_country"] for job in data["results"]))
+
+    def test_selected_experience_is_sent_to_adzuna_search(self):
+        class FakeAdzunaClient:
+            params = None
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args):
+                return None
+
+            async def get(self, _url, params):
+                self.params = params
+                return SimpleNamespace(
+                    status_code=200,
+                    json=lambda: {"count": 0, "results": []},
+                )
+
+        fake_client = FakeAdzunaClient()
+        with (
+            patch.object(job_market, "ADZUNA_APP_ID", "test-id"),
+            patch.object(job_market, "ADZUNA_APP_KEY", "test-key"),
+            patch.object(job_market.httpx, "AsyncClient", return_value=fake_client),
+        ):
+            data = asyncio.run(job_market.fetch_adzuna_jobs(
+                query="Python Developer",
+                location="London",
+                country="United Kingdom",
+                experience="0-1 years",
+            ))
+
+        self.assertEqual(data["count"], 0)
+        self.assertEqual(fake_client.params["what"], "Python Developer")
+        self.assertEqual(fake_client.params["where"], "London")
+        self.assertEqual(
+            fake_client.params["what_or"],
+            job_market.EXPERIENCE_SEARCH_TERMS["0-1 years"],
+        )

@@ -6462,6 +6462,23 @@ textarea:focus-visible {
 .application-listing-skills, .application-listing-description { margin-top:16px; }
 .application-listing-skills .application-board-skills { margin-top:8px; }
 .application-listing-description p { margin:7px 0 0; color:#536781; font-size:12px; line-height:1.65; white-space:pre-wrap; }
+.application-email-list { display:grid; gap:10px; margin-top:18px; }
+.application-email-card { display:grid; gap:7px; padding:15px 16px; border:1px solid #e1e8f0; border-radius:11px; background:#fff; }
+.application-email-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+.application-email-heading strong { color:#253650; font-size:13px; line-height:1.45; }
+.application-email-heading > span { flex:0 0 auto; padding:4px 8px; border-radius:999px; background:#eef5ff; color:#456a9b; font-size:10px; font-weight:700; }
+.application-email-card > small { color:#77879c; font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.application-email-card > p { margin:0; color:#536781; font-size:12px; line-height:1.55; }
+.application-email-card details { margin-top:2px; }
+.application-email-card details summary { color:#356da8; font-size:11px; font-weight:700; cursor:pointer; }
+.application-email-card details pre { max-height:260px; margin:9px 0 0; padding:12px; overflow:auto; border:1px solid #e5ebf3; border-radius:8px; background:#f8fafc; color:#41536b; font:11px/1.6 inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
+.follow-up-settings { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; margin:18px 0; }
+.follow-up-settings > label:first-child { display:flex; align-items:center; gap:9px; min-height:40px; color:#536781; font-size:12px; font-weight:600; }
+.follow-up-settings > label:first-child input { width:82px; min-height:40px; padding:0 10px; }
+.follow-up-settings .follow-up-enabled { display:flex; align-items:center; gap:9px; min-height:40px; color:#536781; font-size:12px; }
+.follow-up-settings .follow-up-enabled input { width:17px; height:17px; margin:0; accent-color:#6557e8; }
+.follow-up-settings > button { min-height:40px; }
+.application-reminders > .empty { margin-top:14px; }
 .application-unmatched-email-section { margin-top:20px; padding-top:18px; border-top:1px solid #e5ebf3; }
 .application-unmatched-email-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px; }
 .application-unmatched-email-heading > div { display:grid; gap:4px; }
@@ -6479,6 +6496,10 @@ textarea:focus-visible {
   .application-listing-details .application-process-section-heading { align-items:stretch; flex-direction:column; }
   .application-listing-link { align-self:flex-start; }
   .application-unmatched-email { align-items:stretch; flex-direction:column; }
+  .follow-up-settings { align-items:stretch; flex-direction:column; }
+  .follow-up-settings > label:first-child { justify-content:flex-start; }
+  .follow-up-settings > button { width:100%; }
+  .application-email-heading { flex-direction:column; }
 }
 .application-process-section-heading { display:flex; justify-content:space-between; align-items:center; gap:16px; }
 .application-process-section-heading h2 { margin:4px 0; color:#17253d; font-size:19px; letter-spacing:-.3px; }
@@ -10047,6 +10068,32 @@ textarea:focus-visible {
 .phase4-main .application-unmatched-email-heading > small,
 .phase4-main .application-unmatched-email-preview {
   color: #a4afa4;
+}
+
+.phase4-main .application-email-card {
+  border-color: #344137;
+  background: #1d2721;
+}
+
+.phase4-main .application-email-heading strong,
+.phase4-main .application-email-card > p {
+  color: #e2e7de;
+}
+
+.phase4-main .application-email-heading > span {
+  background: #263a2d;
+  color: #b6d2bd;
+}
+
+.phase4-main .application-email-card > small,
+.phase4-main .application-email-card details summary {
+  color: #a4afa4;
+}
+
+.phase4-main .application-email-card details pre {
+  border-color: #344137;
+  background: #151d18;
+  color: #d3dbd1;
 }
 
 .phase4-main .application-process-status {
