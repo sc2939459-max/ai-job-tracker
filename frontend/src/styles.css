@@ -3121,7 +3121,7 @@ textarea:focus-visible {
 
 @media (max-width: 760px) {
   .location-picker { width: 100%; margin-left: 0; }
-  .location-picker-menu { width: min(310px, calc(100vw - 40px)); left: 0; right: auto; }
+  .location-picker-menu { width: min(310px, calc(100vw - 40px)); }
   .profile-dropdown { right: 0; width: min(310px, calc(100vw - 40px)); }
   .profile-info-grid { grid-template-columns: 1fr; }
 }
@@ -3234,8 +3234,8 @@ textarea:focus-visible {
 .location-picker-menu {
   width: 320px !important;
   max-width: min(320px, calc(100vw - 32px));
-  right: 0 !important;
-  left: auto !important;
+  /* The menu is portaled to document.body and positioned from the trigger's
+     getBoundingClientRect(). Do not override its inline left/right coordinates. */
   z-index: 6000 !important;
 }
 .location-option { min-height: 36px; padding: 7px 11px; font-size: 12px; }
@@ -9047,7 +9047,6 @@ textarea:focus-visible {
   .job-match-modal .job-match-analysis-action > button {
     width: 100%;
   }
-  font-weight: 700;
 }
 
 .recruiter-sync-meta {
@@ -11512,4 +11511,89 @@ textarea:focus-visible {
 @media (max-width: 380px) {
   .workspace-page-header { flex-direction: column; gap: 12px; }
   .application-status-evidence { grid-template-columns: 1fr; }
+}
+
+
+/* =========================================================
+   DROPDOWN POSITIONING FIX
+   Preserve coordinates calculated by the React location picker.
+   ========================================================= */
+.location-picker-menu-fixed {
+  position: fixed !important;
+  right: auto !important;
+  bottom: auto !important;
+  left: auto; /* JS inline left coordinate takes precedence */
+  top: auto;  /* JS inline top coordinate takes precedence */
+  z-index: 99999 !important;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+}
+
+@media (max-width: 760px) {
+  .location-picker-menu-fixed {
+    max-width: calc(100vw - 24px);
+  }
+}
+
+/* =========================================================
+   LOCATION PICKER - CONSOLIDATED DROPDOWN FIX
+   ========================================================= */
+
+/* Dropdown appearance */
+.location-picker-menu {
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  max-height: min(390px, calc(100vh - 24px));
+  box-sizing: border-box;
+  overflow: hidden;
+
+  border: 1px solid #dbe5ef;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 18px 45px rgba(20, 40, 70, 0.16);
+
+  z-index: 99999;
+}
+
+/* Fixed positioning for the portaled dropdown */
+.location-picker-menu-fixed {
+  position: fixed !important;
+
+  right: auto !important;
+  bottom: auto !important;
+
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  max-height: min(390px, calc(100vh - 24px));
+
+  box-sizing: border-box;
+  overflow: hidden;
+
+  z-index: 99999 !important;
+}
+
+/* Preserve scrolling inside the dropdown */
+.location-picker-menu .location-picker-list,
+.location-picker-menu-fixed .location-picker-list {
+  max-height: 315px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Dropdown options */
+.location-picker-menu .location-option,
+.location-picker-menu-fixed .location-option {
+  min-height: 38px;
+  padding: 8px 11px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+/* Mobile layout */
+@media (max-width: 760px) {
+  .location-picker-menu,
+  .location-picker-menu-fixed {
+    width: min(340px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+  }
 }
