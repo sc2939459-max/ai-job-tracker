@@ -1,3 +1,4 @@
+import asyncio
 import os
 import re
 from collections import Counter
@@ -25,12 +26,17 @@ COUNTRY_CODES = {
     "United States": "us",
     "Canada": "ca",
     "Australia": "au",
+    "Austria": "at",
+    "Belgium": "be",
     "Germany": "de",
     "France": "fr",
     "Ireland": "ie",
+    "Italy": "it",
     "Netherlands": "nl",
     "Singapore": "sg",
     "New Zealand": "nz",
+    "Poland": "pl",
+    "Spain": "es",
     "South Africa": "za",
     "Brazil": "br",
     "Mexico": "mx",
@@ -164,6 +170,7 @@ def normalize_job(job: dict) -> dict:
             location.get("display_name")
             or "Location not specified"
         ),
+        "country": job.get("_search_country"),
         "description": description,
         "salary_min": job.get("salary_min"),
         "salary_max": job.get("salary_max"),
@@ -224,13 +231,73 @@ async def fetch_adzuna_jobs(
             ),
         )
 
-    country_code = COUNTRY_CODES.get(country)
+    if country == "Worldwide":
+        country_results = await asyncio.gather(
+            *(
+                _fetch_adzuna_country_jobs(
+                    country_name=country_name,
+                    country_code=country_code,
+                    query=query,
+                    location=location,
+                    page=1,
+                    results_per_page=50,
+                    salary_min=salary_min,
+                )
+                for country_name, country_code in COUNTRY_CODES.items()
+            ),
+            return_exceptions=True,
+        )
 
+        successful_results = [
+            result for result in country_results
+            if not isinstance(result, Exception)
+        ]
+        if not successful_results:
+            raise HTTPException(
+                status_code=502,
+                detail="Unable to retrieve jobs from supported countries.",
+            )
+
+        jobs = []
+        total = 0
+        for result in successful_results:
+            total += result.get("count", len(result.get("results", [])))
+            jobs.extend(result.get("results", []))
+
+        jobs.sort(key=lambda job: job.get("created") or "", reverse=True)
+        start = (page - 1) * results_per_page
+        return {
+            "results": jobs[start:start + results_per_page],
+            "count": total,
+        }
+
+    country_code = COUNTRY_CODES.get(country)
     if not country_code:
         raise HTTPException(
             status_code=400,
             detail=f"Unsupported country: {country}",
         )
+
+    return await _fetch_adzuna_country_jobs(
+        country_name=country,
+        country_code=country_code,
+        query=query,
+        location=location,
+        page=page,
+        results_per_page=results_per_page,
+        salary_min=salary_min,
+    )
+
+
+async def _fetch_adzuna_country_jobs(
+    country_name: str,
+    country_code: str,
+    query: str,
+    location: str,
+    page: int,
+    results_per_page: int,
+    salary_min: int | None,
+) -> dict:
 
     params = {
         "app_id": ADZUNA_APP_ID,
@@ -272,7 +339,10 @@ async def fetch_adzuna_jobs(
                 ),
             )
 
-        return response.json()
+        data = response.json()
+        for job in data.get("results", []):
+            job["_search_country"] = country_name
+        return data
 
     except httpx.TimeoutException:
         raise HTTPException(
