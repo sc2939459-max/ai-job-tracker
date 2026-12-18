@@ -93,7 +93,11 @@ class JobMarketSearchTests(unittest.TestCase):
         ) as fetch_jobs:
             response = self.client.get(
                 "/api/job-market/search",
-                params={"country": "United Kingdom", "resume_id": self.resume_id},
+                params={
+                    "country": "United Kingdom",
+                    "experience": "2-5 years",
+                    "resume_id": self.resume_id,
+                },
             )
 
         self.assertEqual(response.status_code, 200)
@@ -101,6 +105,8 @@ class JobMarketSearchTests(unittest.TestCase):
         self.assertEqual([job["id"] for job in jobs], ["python", "analyst"])
         self.assertEqual([job["resume_match_score"] for job in jobs], [100, 50])
         self.assertEqual(fetch_jobs.await_args.kwargs["country"], "United Kingdom")
+        self.assertEqual(fetch_jobs.await_args.kwargs["experience"], "2-5 years")
+        self.assertEqual(response.json()["experience"], "2-5 years")
 
     def test_search_does_not_allow_another_users_resume(self):
         response = self.client.get(
