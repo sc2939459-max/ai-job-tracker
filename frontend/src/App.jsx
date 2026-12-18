@@ -395,23 +395,25 @@ function MenuSelect({ value, onChange, options, placeholder = "Select" }) {
 
   const updateMenuPosition = () => {
     if (!triggerRef.current) return;
+
     const rect = triggerRef.current.getBoundingClientRect();
     const viewportPadding = 12;
     const desiredHeight = Math.min(280, Math.max(44, options.length * 40 + 10));
-    const spaceBelow = window.innerHeight - rect.bottom - viewportPadding;
-    const spaceAbove = rect.top - viewportPadding;
-    const openUp = spaceBelow < Math.min(180, desiredHeight) && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(120, Math.min(280, openUp ? spaceAbove : spaceBelow));
+    const availableBelow = Math.max(0, window.innerHeight - rect.bottom - viewportPadding - 6);
+    const availableAbove = Math.max(0, rect.top - viewportPadding - 6);
+    const openUp = availableBelow < Math.min(180, desiredHeight) && availableAbove > availableBelow;
+    const availableHeight = openUp ? availableAbove : availableBelow;
+    const maxHeight = Math.max(60, Math.min(280, availableHeight || 60));
+    const width = Math.min(rect.width, window.innerWidth - viewportPadding * 2);
+    const left = Math.max(
+      viewportPadding,
+      Math.min(rect.left, window.innerWidth - width - viewportPadding)
+    );
+    const top = openUp
+      ? Math.max(viewportPadding, rect.top - Math.min(desiredHeight, maxHeight) - 6)
+      : Math.min(rect.bottom + 6, window.innerHeight - maxHeight - viewportPadding);
 
-    setMenuStyle({
-      position: "fixed",
-      left: rect.left,
-      width: rect.width,
-      maxHeight,
-      top: openUp
-        ? Math.max(viewportPadding, rect.top - Math.min(desiredHeight, maxHeight) - 6)
-        : rect.bottom + 6,
-    });
+    setMenuStyle({ position: "fixed", left, top, width, maxHeight });
   };
 
   useEffect(() => {
@@ -438,13 +440,11 @@ function MenuSelect({ value, onChange, options, placeholder = "Select" }) {
   }, [open, options.length]);
 
   const toggle = () => {
-    setOpen((current) => {
-      const next = !current;
-      if (!current) {
-        window.requestAnimationFrame(updateMenuPosition);
-      }
-      return next;
-    });
+    if (!open) {
+      // Measure after React has rendered the trigger/menu state.
+      window.requestAnimationFrame(updateMenuPosition);
+    }
+    setOpen((current) => !current);
   };
 
   const selected = options.find((option) => String(option.value) === String(value));
@@ -465,7 +465,12 @@ function MenuSelect({ value, onChange, options, placeholder = "Select" }) {
       </button>
 
       {open && createPortal((
-        <div className="menu-select-menu menu-select-menu-fixed" style={menuStyle}>
+        <div
+          ref={menuRef}
+          className="menu-select-menu menu-select-menu-fixed"
+          style={menuStyle}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
           {options.length ? options.map((option) => (
             <button
               type="button"
