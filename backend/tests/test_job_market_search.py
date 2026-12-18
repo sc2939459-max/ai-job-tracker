@@ -1,3 +1,4 @@
+import asyncio
 import os
 import unittest
 from types import SimpleNamespace
@@ -109,3 +110,36 @@ class JobMarketSearchTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["detail"], "Selected resume not found")
+
+    def test_worldwide_search_aggregates_supported_countries(self):
+        async def country_results(country_name, country_code, **kwargs):
+            return {
+                "count": 10,
+                "results": [{
+                    "id": country_code,
+                    "created": "2026-12-18T00:00:00Z",
+                    "_search_country": country_name,
+                }],
+            }
+
+        with (
+            patch.object(job_market, "ADZUNA_APP_ID", "test-id"),
+            patch.object(job_market, "ADZUNA_APP_KEY", "test-key"),
+            patch.object(
+                job_market,
+                "_fetch_adzuna_country_jobs",
+                new=AsyncMock(side_effect=country_results),
+            ) as fetch_country,
+        ):
+            data = asyncio.run(job_market.fetch_adzuna_jobs(
+                query="Developer",
+                location="",
+                country="Worldwide",
+                page=2,
+                results_per_page=3,
+            ))
+
+        self.assertEqual(fetch_country.await_count, len(job_market.COUNTRY_CODES))
+        self.assertEqual(data["count"], len(job_market.COUNTRY_CODES) * 10)
+        self.assertEqual(len(data["results"]), 3)
+        self.assertTrue(all(job["_search_country"] for job in data["results"]))

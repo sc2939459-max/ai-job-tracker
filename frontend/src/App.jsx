@@ -254,12 +254,35 @@ const GLOBAL_SKILLS = [
   { name: "Git", value: 570 }, { name: "FastAPI", value: 520 }
 ];
 
-const LOCATION_GROUPS = [
-  { label: "India", options: LOCATION_OPTIONS.slice(0, 37) },
-  { label: "International", options: LOCATION_OPTIONS.slice(37) },
+const JOB_MARKET_COUNTRIES = [
+  "India", "United Kingdom", "United States", "Canada", "Australia", "Austria",
+  "Belgium", "Germany", "France", "Ireland", "Italy", "Netherlands", "Singapore",
+  "New Zealand", "Poland", "Spain", "South Africa", "Brazil", "Mexico",
 ];
 
-function LocationSelect({ value, onChange }) {
+const JOB_MARKET_LOCATIONS = {
+  India: ["Bengaluru", "Hyderabad", "Pune", "Mumbai", "Delhi", "New Delhi", "Chennai", "Kolkata", "Ahmedabad", "Gurugram", "Noida", "Kochi", "Jaipur", "Chandigarh", "Indore", "Coimbatore", "Remote"],
+  "United Kingdom": ["London", "Manchester", "Birmingham", "Leeds", "Bristol", "Glasgow", "Edinburgh", "Liverpool", "Cambridge", "Oxford", "Remote"],
+  "United States": ["New York", "San Francisco", "Seattle", "Austin", "Boston", "Chicago", "Los Angeles", "Denver", "Atlanta", "Washington, DC", "Remote"],
+  Canada: ["Toronto", "Vancouver", "Montreal", "Ottawa", "Calgary", "Edmonton", "Waterloo", "Remote"],
+  Australia: ["Sydney", "Melbourne", "Brisbane", "Perth", "Canberra", "Adelaide", "Remote"],
+  Austria: ["Vienna", "Graz", "Linz", "Salzburg", "Remote"],
+  Belgium: ["Brussels", "Antwerp", "Ghent", "Leuven", "Remote"],
+  Germany: ["Berlin", "Munich", "Hamburg", "Frankfurt", "Cologne", "Stuttgart", "Remote"],
+  France: ["Paris", "Lyon", "Marseille", "Toulouse", "Bordeaux", "Remote"],
+  Ireland: ["Dublin", "Cork", "Galway", "Limerick", "Remote"],
+  Italy: ["Milan", "Rome", "Turin", "Bologna", "Remote"],
+  Netherlands: ["Amsterdam", "Rotterdam", "Utrecht", "The Hague", "Eindhoven", "Remote"],
+  Singapore: ["Singapore", "Remote"],
+  "New Zealand": ["Auckland", "Wellington", "Christchurch", "Remote"],
+  Poland: ["Warsaw", "Krakow", "Wroclaw", "Gdansk", "Remote"],
+  Spain: ["Madrid", "Barcelona", "Valencia", "Seville", "Remote"],
+  "South Africa": ["Johannesburg", "Cape Town", "Pretoria", "Durban", "Remote"],
+  Brazil: ["Sao Paulo", "Rio de Janeiro", "Brasilia", "Belo Horizonte", "Remote"],
+  Mexico: ["Mexico City", "Guadalajara", "Monterrey", "Remote"],
+};
+
+function LocationSelect({ value, onChange, country }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, width: 330 });
@@ -270,7 +293,7 @@ function LocationSelect({ value, onChange }) {
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
     const width = Math.min(340, window.innerWidth - 24);
-    const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
     const maxHeight = Math.min(390, window.innerHeight - 24);
     const top = Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - maxHeight - 12));
     setMenuPosition({ top, left, width });
@@ -296,10 +319,11 @@ function LocationSelect({ value, onChange }) {
     };
   }, [open]);
 
-  const filteredGroups = LOCATION_GROUPS.map((group) => ({
-    ...group,
-    options: group.options.filter((item) => item.toLowerCase().includes(query.trim().toLowerCase())),
-  })).filter((group) => group.options.length);
+  const countryLocations = country === "Worldwide" ? [] : JOB_MARKET_LOCATIONS[country] || [];
+  const locationOptions = ["All Locations", ...countryLocations];
+  const filteredLocations = locationOptions.filter((item) =>
+    item.toLowerCase().includes(query.trim().toLowerCase())
+  );
 
   const choose = (location) => {
     onChange(location);
@@ -325,20 +349,20 @@ function LocationSelect({ value, onChange }) {
         >
           <div className="location-picker-search">
             <span>⌕</span>
-            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search state or country..." />
+            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search city or region..." />
             {query && <button type="button" onClick={() => setQuery("")}>×</button>}
           </div>
           <div className="location-picker-list">
-            {filteredGroups.length ? filteredGroups.map((group) => (
-              <div className="location-group" key={group.label}>
-                <div className="location-group-title">{group.label}</div>
-                {group.options.map((location) => (
+            {filteredLocations.length ? (
+              <div className="location-group">
+                <div className="location-group-title">{country === "Worldwide" ? "Worldwide" : country}</div>
+                {filteredLocations.map((location) => (
                   <button type="button" key={location} className={`location-option ${value === location ? "selected" : ""}`} onClick={() => choose(location)}>
                     <span>{location}</span>{value === location && <b>✓</b>}
                   </button>
                 ))}
               </div>
-            )) : <div className="location-empty">No matching location found.</div>}
+            ) : <div className="location-empty">Choose a country to browse its locations.</div>}
           </div>
         </div>
       )}
@@ -4813,16 +4837,13 @@ function MarketInsightsPage() {
 }
 
 function JobMarket({ user }) {
-  const indianLocations = new Set(LOCATION_OPTIONS.slice(0, 37));
-  const internationalCountries = LOCATION_OPTIONS.slice(37);
-
-  const countryOptions = internationalCountries.map((country) => ({
+  const countryOptions = JOB_MARKET_COUNTRIES.map((country) => ({
     value: country,
     label: country,
   }));
   const [query, setQuery] = useState("Python Developer");
-  const [location, setLocation] = useState("Bengaluru");
-  const [country, setCountry] = useState("India");
+  const [location, setLocation] = useState("All Locations");
+  const [country, setCountry] = useState("Worldwide");
   const [jobs, setJobs] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -5082,12 +5103,6 @@ function JobMarket({ user }) {
 
   const handleLocationChange = (nextLocation) => {
     setLocation(nextLocation);
-
-    if (indianLocations.has(nextLocation) || nextLocation === "All Locations") {
-      setCountry("India");
-    } else if (internationalCountries.includes(nextLocation)) {
-      setCountry(nextLocation);
-    }
   };
 
   const formatSalary = (job) => {
@@ -5399,7 +5414,7 @@ function JobMarket({ user }) {
 
           <label>
             <span>Location</span>
-            <LocationSelect value={location} onChange={handleLocationChange} />
+            <LocationSelect value={location} onChange={handleLocationChange} country={country} />
           </label>
 
           <label>
@@ -5408,11 +5423,9 @@ function JobMarket({ user }) {
               value={country}
               onChange={(value) => {
                 setCountry(value);
-                if (!internationalCountries.includes(location) && value !== "India") {
-                  setLocation("");
-                }
+                setLocation("All Locations");
               }}
-              options={[{ value: "India", label: "India" }, ...countryOptions]}
+              options={[{ value: "Worldwide", label: "Worldwide" }, ...countryOptions]}
               placeholder="Select country"
             />
           </label>
