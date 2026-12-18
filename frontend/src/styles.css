@@ -6462,9 +6462,23 @@ textarea:focus-visible {
 .application-listing-skills, .application-listing-description { margin-top:16px; }
 .application-listing-skills .application-board-skills { margin-top:8px; }
 .application-listing-description p { margin:7px 0 0; color:#536781; font-size:12px; line-height:1.65; white-space:pre-wrap; }
+.application-unmatched-email-section { margin-top:20px; padding-top:18px; border-top:1px solid #e5ebf3; }
+.application-unmatched-email-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px; }
+.application-unmatched-email-heading > div { display:grid; gap:4px; }
+.application-unmatched-email-heading strong { color:#263750; font-size:13px; }
+.application-unmatched-email-heading span, .application-unmatched-email-heading > small { color:#7a899d; font-size:11px; line-height:1.5; }
+.application-unmatched-email-list { display:grid; gap:8px; }
+.application-unmatched-email { display:flex; justify-content:space-between; align-items:center; gap:14px; padding:13px 14px; border:1px solid #e1e8f0; border-radius:10px; background:#fbfcfe; }
+.application-unmatched-email-copy { display:grid; min-width:0; gap:5px; }
+.application-unmatched-email-copy > strong { color:#263750; font-size:12px; overflow-wrap:anywhere; }
+.application-unmatched-email-copy > small, .application-unmatched-email-preview { color:#74849a; font-size:11px; line-height:1.5; }
+.application-unmatched-email-preview { margin:0; display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.application-unmatched-email-status { color:#8a672a; font-size:10px; font-weight:700; }
+.application-email-link-error { margin-top:12px; }
 @media (max-width:640px) {
   .application-listing-details .application-process-section-heading { align-items:stretch; flex-direction:column; }
   .application-listing-link { align-self:flex-start; }
+  .application-unmatched-email { align-items:stretch; flex-direction:column; }
 }
 .application-process-section-heading { display:flex; justify-content:space-between; align-items:center; gap:16px; }
 .application-process-section-heading h2 { margin:4px 0; color:#17253d; font-size:19px; letter-spacing:-.3px; }
@@ -10016,6 +10030,23 @@ textarea:focus-visible {
   border-color: #695633;
   background: #342d21;
   color: #e3bf77;
+}
+
+.phase4-main .application-unmatched-email {
+  border-color: #344137;
+  background: #1d2721;
+}
+
+.phase4-main .application-unmatched-email-copy > strong,
+.phase4-main .application-unmatched-email-heading strong {
+  color: #e2e7de;
+}
+
+.phase4-main .application-unmatched-email-copy > small,
+.phase4-main .application-unmatched-email-heading span,
+.phase4-main .application-unmatched-email-heading > small,
+.phase4-main .application-unmatched-email-preview {
+  color: #a4afa4;
 }
 
 .phase4-main .application-process-status {

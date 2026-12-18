@@ -2403,6 +2403,9 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
   const [interviews, setInterviews] = useState([]);
   const [statusHistory, setStatusHistory] = useState([]);
   const [applicationEmails, setApplicationEmails] = useState([]);
+  const [mailboxMessages, setMailboxMessages] = useState([]);
+  const [linkingEmailId, setLinkingEmailId] = useState(null);
+  const [emailLinkError, setEmailLinkError] = useState("");
   const [gmailConnected, setGmailConnected] = useState(false);
   const [checkingAutomaticStatus, setCheckingAutomaticStatus] = useState(false);
   const [lastAutomaticStatusCheck, setLastAutomaticStatusCheck] = useState(null);
@@ -2418,16 +2421,17 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
   const [error, setError] = useState("");
   const automaticSyncInProgress = useRef(false);
 
-  const loadApplication = async () => {
+  const loadApplication = async ({ quiet = false } = {}) => {
     if (!jobId) return;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     setError("");
     try {
-      const [jobResponse, interviewResponse, timelineResponse, reminderResponse] = await Promise.all([
+      const [jobResponse, interviewResponse, timelineResponse, reminderResponse, mailboxResponse] = await Promise.all([
         api.get("/jobs"),
         api.get("/interviews"),
         api.get(`/jobs/${jobId}/timeline`),
         api.get("/reminders"),
+        api.get("/recruiter-messages/messages"),
       ]);
       const foundJob = (Array.isArray(jobResponse.data) ? jobResponse.data : []).find((item) => String(item.id) === String(jobId));
       setJob(foundJob || null);
@@ -2435,12 +2439,13 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
       setInterviews((Array.isArray(interviewResponse.data) ? interviewResponse.data : []).filter((item) => String(item.job_id) === String(jobId)));
       setStatusHistory(Array.isArray(timelineResponse.data?.history) ? timelineResponse.data.history : []);
       setApplicationEmails(Array.isArray(timelineResponse.data?.emails) ? timelineResponse.data.emails : []);
+      setMailboxMessages(Array.isArray(mailboxResponse.data) ? mailboxResponse.data : []);
       setReminders((Array.isArray(reminderResponse.data?.reminders) ? reminderResponse.data.reminders : []).filter((item) => String(item.applicationId) === String(jobId)));
       setFollowUpSettings(reminderResponse.data?.settings || { intervalDays: 7, enabled: true });
     } catch (err) {
       setError(err.response?.data?.detail || "Unable to load this application.");
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   };
 
@@ -2453,6 +2458,7 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
     try {
       const syncResult = await syncMailboxApplicationStatuses();
       setGmailConnected(syncResult.connected);
+      setMailboxMessages(syncResult.messages || []);
       setLastAutomaticStatusCheck(new Date());
       if (!syncResult.connected) return;
 
@@ -2516,10 +2522,17 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
   const currentStatusEvent = [...statusHistory].reverse().find(
     (event) => String(event.status || "").toLowerCase() === normalizedStatus
   );
-  const currentStatusEmail = currentStatusEvent?.sourceEmailId
-    ? applicationEmails.find((email) => String(email.id) === String(currentStatusEvent.sourceEmailId))
-    : null;
+  const currentStatusEmail = (
+    currentStatusEvent?.sourceEmailId
+      ? applicationEmails.find((email) => String(email.id) === String(currentStatusEvent.sourceEmailId))
+      : null
+  ) || [...applicationEmails].reverse().find((email) =>
+      email.statusUpdated && String(email.detectedStatus || "").toLowerCase() === normalizedStatus
+    );
   const listingDescription = String(job?.notes || "").split("\n\nJob description:\n").slice(1).join("\n\nJob description:\n").trim();
+  const unmatchedMailboxMessages = mailboxMessages.filter((email) =>
+    !email.applicationId && (email.matchReviewRequired || email.matchingReviewStatus === "unmatched" || email.matchingReviewStatus === "needs_review")
+  );
 
   const saveStatus = async () => {
     if (!job || statusDraft === status) return;
@@ -2581,6 +2594,23 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
       await loadApplication();
     } catch (err) {
       setActionError(err.response?.data?.detail || "Unable to update reminder.");
+    }
+  };
+
+  const linkRecruiterEmail = async (email) => {
+    if (!job?.id || !email?.id) return;
+    setLinkingEmailId(email.id);
+    setEmailLinkError("");
+    try {
+      await api.put(`/recruiter-messages/${encodeURIComponent(email.id)}/review`, {
+        application_id: Number(job.id),
+      });
+      window.dispatchEvent(new Event("jobtracker:data-changed"));
+      await loadApplication({ quiet: true });
+    } catch (err) {
+      setEmailLinkError(err.response?.data?.detail || "Unable to link this email to the application.");
+    } finally {
+      setLinkingEmailId(null);
     }
   };
 
@@ -2698,7 +2728,7 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
 
     <section className="panel application-process-page-card application-email-history" id="application-email-history">
       <div className="application-process-section-heading">
-        <div><div className="eyebrow">EMAIL HISTORY</div><h2>Recruiter messages</h2><p>Gmail messages matched to this application.</p></div>
+        <div><div className="eyebrow">COMMUNICATION</div><h2>Recruiter emails</h2><p>Company messages linked to this application, including status evidence.</p></div>
         <span className="application-process-stage-count">{applicationEmails.length} email{applicationEmails.length === 1 ? "" : "s"}</span>
       </div>
       {applicationEmails.length ? <div className="application-email-list">{applicationEmails.map((email) => (
@@ -2712,7 +2742,27 @@ function ApplicationProcessPage({ jobId, onNavigate, returnPage = "applications"
           <small>Match review: {email.matchingReviewStatus || "matched"}{email.matchingConfidence ? ` · ${email.matchingConfidence} confidence` : ""}</small>
           <details><summary>Open original email</summary><pre>{email.message || "Email content is unavailable."}</pre></details>
         </article>
-      ))}</div> : <div className="empty"><strong>No matched emails yet.</strong><span>Unmatched messages remain available for review in Recruiter Messages.</span></div>}
+      ))}</div> : <div className="empty"><strong>No matched emails yet.</strong><span>Link an unmatched recruiter email below, or connect Gmail to sync messages.</span></div>}
+      {emailLinkError && <div className="page-error application-email-link-error">{emailLinkError}</div>}
+      {!!unmatchedMailboxMessages.length && <div className="application-unmatched-email-section">
+        <div className="application-unmatched-email-heading">
+          <div><strong>Unlinked recruiter emails</strong><span>Choose an email to attach it to {job.company || "this application"}.</span></div>
+          <small>{unmatchedMailboxMessages.length} available</small>
+        </div>
+        <div className="application-unmatched-email-list">{unmatchedMailboxMessages.map((email) => (
+          <article className="application-unmatched-email" key={email.id}>
+            <div className="application-unmatched-email-copy">
+              <strong>{email.subject || "Recruiter update"}</strong>
+              <small>{email.sender || "Sender not available"}{email.receivedAt ? ` · ${new Date(email.receivedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}` : ""}</small>
+              {email.message && <p className="application-unmatched-email-preview">{String(email.message).replace(/\s+/g, " ").trim().slice(0, 240)}</p>}
+              {email.detectedStatus && <span className="application-unmatched-email-status">Detected: {email.detectedStatus}</span>}
+            </div>
+            <button type="button" className="secondary" disabled={linkingEmailId === email.id} onClick={() => linkRecruiterEmail(email)}>
+              {linkingEmailId === email.id ? "Linking…" : "Link to application"}
+            </button>
+          </article>
+        ))}</div>
+      </div>}
     </section>
 
     <section className="panel application-process-page-card application-reminders">
